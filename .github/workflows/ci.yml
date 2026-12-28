@@ -34,7 +34,6 @@ jobs:
             libsdl2-dev \
             libgstreamer1.0-dev \
             libgstreamer-plugins-base1.0-dev \
-            libgstreamer-plugins-good1.0-dev \
             gstreamer1.0-libav
 
       - name: Clean up local linux stddef shim
