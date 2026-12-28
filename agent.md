@@ -15,8 +15,10 @@ recording.
   recording process, and coordination between the drone and video components.
 - `src/tello.{h,cpp}` implements the Tello UDP protocol, telemetry parsing, and
   background network threads.
-- `src/video_out.{h,cpp}` constructs the GStreamer pipeline and telemetry
-  overlays, with separate X11 and Wayland-compatible sink paths.
+- `src/video_out.{h,cpp}` constructs the GStreamer pipeline, with separate X11 and
+  Wayland-compatible sink paths.
+- `src/hud.{h,cpp}` draws the flight overlay on the video thread. It redraws a tile
+  only when its contents change. Pass it data through `HudState` only.
 - `src/flight_log.{h,cpp}` records the UDP packets of a flight to a `.tellorec`
   file and reads them back for `tello --replay FILE`.
 - `tests/` contains tests that need no display, controller, or drone.
@@ -26,7 +28,7 @@ recording.
 - `src/crc_utils.{h,cpp}` contains packet checksum helpers.
 - `makefile` is the canonical native build definition.
 - `io.github.mrzinger.TelloDeck.yml` is the Flatpak manifest.
-- `data/` contains desktop integration and AppStream assets.
+- `data/` contains desktop integration, AppStream assets, and the overlay font.
 - `.github/workflows/` defines the native and Flatpak CI builds.
 
 ## Build and validation
@@ -42,7 +44,7 @@ make clean
 
 `make` is the same native build exercised by CI. `make debug` performs a clean
 build with `-O0 -g -Wall -pthread`. The required pkg-config packages are
-`gtk+-3.0`, `gdk-x11-3.0`, `gstreamer-1.0`, `gstreamer-video-1.0`, and `sdl2`.
+`gtk+-3.0`, `gdk-x11-3.0`, `gstreamer-1.0`, `gstreamer-video-1.0`, `sdl2`, `pangocairo`, and `fontconfig`.
 
 For packaging changes, validate the Flatpak manifest as well:
 

@@ -32,6 +32,7 @@ jobs:
             libx11-dev \
             libatspi2.0-dev \
             libsdl2-dev \
+            libfontconfig-dev \
             libgstreamer1.0-dev \
             libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-libav

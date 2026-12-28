@@ -10,6 +10,7 @@
 #include <sys/types.h>
 #include <netinet/in.h>
 #include <string>
+#include <thread>
 #include "socket_wrapper.h"
 
 class TelloApp {
@@ -40,6 +41,7 @@ private:
     GtkWidget *settings_window;
     pid_t pid1;
     pid_t pid2;
+    std::thread recording_finisher;
     int button_amount;
     SDL_GameController *controller;
     guint controller_poll_source;
@@ -49,11 +51,17 @@ private:
     struct sockaddr_in camera_address2;
 
     int sky;
-    int battery_percentage;
-    int wifi_strength;
-    int height;
-    int fly_speed;
-    int fly_time;
+    bool have_status;
+    bool have_attitude;
+    float takeoff_yaw;       // radians, direction the drone faced at takeoff
+    gint64 takeoff_pressed;  // monotonic time the takeoff button went down, or 0
+    bool space_down;
+    gint64 recording_started;
+    bool menu_open;
+    int menu_row;
+    bool minimal_instruments;
+    int text_size;
+    std::string status_text;
     float targetPosition_x;
     float targetPosition_y;
     float targetPosition_z;
@@ -65,6 +73,13 @@ private:
     std::string replay_path;
 
     void controller_button(SDL_GameControllerButton button);
+    void takeoff_button_pressed();
+    void toggle(ButtonId id);
+    bool is_airborne() const;
+    void menu_move(int rows);
+    void menu_change(int direction);
+    void update_hud();
+    void update_status_text();
     void controller_axis(SDL_GameControllerAxis axis, Sint16 value);
     void close_controller();
     int open_controller(int device_index = -1);
@@ -72,6 +87,7 @@ private:
     static gboolean poll_controller_static(gpointer ptr);
 
     static gboolean key_callback_static(GtkWidget *widget, GdkEventKey *event, gpointer ptr);
+    static gboolean key_release_static(GtkWidget *widget, GdkEventKey *event, gpointer ptr);
     gboolean key_callback(GtkWidget *widget, GdkEventKey *event);
 
     static void button_callback_static(GtkWidget *widget, gpointer ptr);

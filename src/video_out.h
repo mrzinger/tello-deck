@@ -4,13 +4,8 @@
 #include <gst/gst.h>
 #include <gst/video/videooverlay.h>
 #include <gtk/gtk.h>
-
-typedef enum {
-    WIFI_LBL = 0, //Wifi label
-    ALT_LBL, //Altitude label
-    BAT_LBL, //Battery label
-    MAX_LBL
-} VideoLabels;
+#include <atomic>
+#include "hud.h"
 
 class VideoOut {
 public:
@@ -18,17 +13,24 @@ public:
     ~VideoOut();
 
     GtkWidget *init_video_screen();
-    void set_label(VideoLabels label_id, const char *text);
-    void set_font(const char *font);
     void start_video();
+    void set_hud(const HudState &state) { hud.set_state(state); }
+    // Seconds since the last video frame, or a negative value before the first.
+    double seconds_since_frame() const;
 
 private:
     GstElement *pipeline;
     GstElement *video_sink;
-    GstElement *g_video_lbls[MAX_LBL];
-    static const char *g_def_label[MAX_LBL];
+    Hud hud;
+    std::atomic<gint64> last_frame; // g_get_monotonic_time() of the last frame
+    int frame_width;
+    int frame_height;
 
     static void gst_pad_link_elements(GstElement *element, GstPad *pad, gpointer data);
+    static void overlay_caps_changed(GstElement *element, GstCaps *caps, guint window_width,
+                                     guint window_height, gpointer data);
+    static GstVideoOverlayComposition *draw_overlay(GstElement *element, GstSample *sample,
+                                                    gpointer data);
     static GstBusSyncReply bus_sync_handler(GstBus *bus, GstMessage *message, gpointer data);
     static void realize_x11_video_widget(GtkWidget *widget, gpointer data);
 };

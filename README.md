@@ -12,21 +12,31 @@ Special thanks to Suphi and his project (https://gitlab.com/Suphi/Tello) for pro
 
 ## Controls
 
-- <kbd>☰</kbd>: Takeoff/Land
+- <kbd>☰</kbd>: Hold for one second to take off, tap to land
 - <kbd>⧉</kbd>: Start/Stop Recording
 - <kbd>Ⓐ</kbd>: Toggle Speed Mode
 - <kbd>Ⓑ</kbd>: Camera Mode
 - <kbd>Ⓧ</kbd>: Save Return Position
 - <kbd>Ⓨ</kbd>: Toggle Return Mode
+- <kbd>L1</kbd>: Open or close the menu
+- D-pad: Pick and change menu items
 - <kbd>F11</kbd>: Toggle Fullscreen
 ![](ScreenShot.jpg)
 
-## Settings
+On a keyboard, hold or tap <kbd>Space</kbd> to take off or land, and use
+<kbd>Tab</kbd> and the arrow keys for the menu.
 
-Use the settings button in the action bar to choose the font used by the altitude,
-battery, and Wi-Fi overlays, and the folder where recordings are saved. Settings
-are saved automatically for future launches. Recordings default to the user's
-Videos folder.
+## Overlay
+
+All flight information is drawn over the live video: horizon, heading, speed,
+height, battery, signal and recording time. Heading is measured from the
+direction the drone faced at takeoff, because the drone has no compass. The house
+marker shows the direction of the saved return position.
+
+The menu sets the camera view, speed, recording, text size, and full or minimal
+instruments. "Save flights to" opens the window for the recording folder and the
+overlay font. The sticks and buttons keep working while the menu is open.
+Settings are saved automatically. Recordings default to the user's Videos folder.
 
 ## Recording and replaying flights
 

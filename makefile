@@ -5,7 +5,7 @@ CXX ?= g++
 PKG_CONFIG ?= pkg-config
 
 APP_ID = io.github.mrzinger.TelloDeck
-PKGS = gtk+-3.0 gdk-x11-3.0 gstreamer-1.0 gstreamer-video-1.0 sdl2
+PKGS = gtk+-3.0 gdk-x11-3.0 gstreamer-1.0 gstreamer-video-1.0 sdl2 pangocairo fontconfig
 SRCDIR := src
 BUILDDIR := build
 TARGET := tello
@@ -14,6 +14,7 @@ SOURCES := \
 	$(SRCDIR)/main.cpp \
 	$(SRCDIR)/tello.cpp \
 	$(SRCDIR)/video_out.cpp \
+	$(SRCDIR)/hud.cpp \
 	$(SRCDIR)/crc_utils.cpp \
 	$(SRCDIR)/flight_log.cpp \
 	$(SRCDIR)/tello_app.cpp
@@ -73,6 +74,8 @@ install: all
 	install -m $(MODE) tello $(DESTDIR)$(PREFIX)/bin/tello
 	install -d $(DESTDIR)$(PREFIX)/share/applications
 	install -m 644 data/$(APP_ID).desktop $(DESTDIR)$(PREFIX)/share/applications/
+	install -d $(DESTDIR)$(PREFIX)/share/tello-deck/fonts
+	install -m 644 data/fonts/* $(DESTDIR)$(PREFIX)/share/tello-deck/fonts/
 	install -d $(DESTDIR)$(PREFIX)/share/metainfo
 	install -m 644 data/$(APP_ID).metainfo.xml $(DESTDIR)$(PREFIX)/share/metainfo/
 	install -d $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps
@@ -80,6 +83,7 @@ install: all
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/tello
+	rm -rf $(DESTDIR)$(PREFIX)/share/tello-deck
 	rm -f $(DESTDIR)$(PREFIX)/share/applications/$(APP_ID).desktop
 	rm -f $(DESTDIR)$(PREFIX)/share/metainfo/$(APP_ID).metainfo.xml
 	rm -f $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/$(APP_ID).svg
