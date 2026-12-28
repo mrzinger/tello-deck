@@ -15,6 +15,7 @@ SOURCES := \
 	$(SRCDIR)/tello.cpp \
 	$(SRCDIR)/video_out.cpp \
 	$(SRCDIR)/crc_utils.cpp \
+	$(SRCDIR)/flight_log.cpp \
 	$(SRCDIR)/tello_app.cpp
 
 OBJECTS := $(patsubst $(SRCDIR)/%.cpp,$(BUILDDIR)/%.o,$(SOURCES))
@@ -56,6 +57,12 @@ $(BUILDDIR):
 debug: CXXFLAGS := -O0 -g -Wall -pthread
 debug: clean $(TARGET)
 
+test: $(BUILDDIR)/flight_log_test
+	$<
+
+$(BUILDDIR)/flight_log_test: tests/flight_log_test.cpp $(SRCDIR)/flight_log.cpp $(SRCDIR)/flight_log.h | $(BUILDDIR)
+	$(CXX) -I$(SRCDIR) $(CXXFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
+
 clean:
 	rm -rf $(BUILDDIR) $(TARGET)
 
@@ -77,4 +84,4 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/metainfo/$(APP_ID).metainfo.xml
 	rm -f $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/$(APP_ID).svg
 
-.PHONY: all sdk flatpak flatpak-install flatpak-run clean install uninstall
+.PHONY: all sdk flatpak flatpak-install flatpak-run test clean install uninstall

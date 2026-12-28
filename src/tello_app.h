@@ -3,6 +3,7 @@
 
 #include "tello.h"
 #include "video_out.h"
+#include "flight_log.h"
 #include <SDL.h>
 #include <gtk/gtk.h>
 #include <gst/gst.h>
@@ -29,6 +30,8 @@ private:
         MAX_BUTTONS
     };
 
+    // Declared before tello, whose threads write to it.
+    FlightRecorder flight_recorder;
     Tello tello;
     VideoOut video_out;
     GtkWidget *buttons[MAX_BUTTONS];
@@ -58,6 +61,8 @@ private:
     float targetDistance;
     std::string overlay_font;
     std::string recording_directory;
+    bool save_flight_data;
+    std::string replay_path;
 
     void controller_button(SDL_GameControllerButton button);
     void controller_axis(SDL_GameControllerAxis axis, Sint16 value);
@@ -81,6 +86,7 @@ private:
     void font_changed(GtkFontButton *button);
     static void recording_directory_changed_static(GtkFileChooserButton *button, gpointer ptr);
     void recording_directory_changed(GtkFileChooserButton *button);
+    static void save_flight_data_toggled_static(GtkToggleButton *button, gpointer ptr);
     static void settings_window_destroyed_static(GtkWidget *widget, gpointer ptr);
 
     static gboolean update_gui_static(gpointer ptr);
@@ -91,6 +97,12 @@ private:
     static void tello_camera_callback_static(uint8_t *data, int size);
     void tello_camera_callback(uint8_t *data, int size);
 
+    void start_recording();
+    void stop_recording();
+
+    void open_video();
+    void replay_thread();
+    static void replay_thread_entry(TelloApp *self);
     void connection_thread();
     static void connection_thread_entry(TelloApp *self);
 

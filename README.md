@@ -28,6 +28,24 @@ battery, and Wi-Fi overlays, and the folder where recordings are saved. Settings
 are saved automatically for future launches. Recordings default to the user's
 Videos folder.
 
+## Recording and replaying flights
+
+Each recording saves two files with the same name: the video (`.mp4`) and a
+flight log (`.tellorec`) holding the video and data packets exchanged with the
+drone, with their timing. The log is about as large as the video. To save only
+the video, turn off "Save flight data with each video" in Settings.
+
+Replay a flight log without a drone:
+
+```bash
+tello --replay ~/Videos/tello1700000000.000000000.tellorec
+```
+
+With the Flatpak, use
+`flatpak run io.github.mrzinger.TelloDeck --replay FILE`. A replay runs the
+flight through the same data and video code as a live flight, and never sends
+anything to a drone.
+
 ## Installation
 ```bash
 make install

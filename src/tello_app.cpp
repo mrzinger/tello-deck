@@ -1,5 +1,6 @@
 #include "tello_app.h"
 #include <math.h>
+#include <chrono>
 #include <thread>
 #include <gtk/gtk.h>
 #include <gst/gst.h>
@@ -19,7 +20,7 @@ TelloApp::TelloApp()
       button_amount(0), controller(nullptr), controller_poll_source(0),
       sky(0), battery_percentage(0), wifi_strength(0), height(0),
       fly_speed(0), fly_time(0), targetPosition_x(0), targetPosition_y(0),
-      targetPosition_z(0), targetDistance(0)
+      targetPosition_z(0), targetDistance(0), save_flight_data(true)
 {
     for (int i = 0; i < MAX_BUTTONS; ++i)
         buttons[i] = nullptr;
@@ -48,6 +49,8 @@ void TelloApp::load_settings()
             g_file_test(directory, G_FILE_TEST_IS_DIR))
             recording_directory = directory;
         g_free(directory);
+        if (g_key_file_has_key(settings, "recording", "flight_data", NULL))
+            save_flight_data = g_key_file_get_boolean(settings, "recording", "flight_data", NULL);
     } else if (error != NULL &&
                !g_error_matches(error, G_FILE_ERROR, G_FILE_ERROR_NOENT)) {
         g_warning("Could not load settings from %s: %s", path, error->message);
@@ -70,6 +73,7 @@ void TelloApp::save_settings() const
     GKeyFile *settings = g_key_file_new();
     g_key_file_set_string(settings, "overlays", "font", overlay_font.c_str());
     g_key_file_set_string(settings, "recording", "directory", recording_directory.c_str());
+    g_key_file_set_boolean(settings, "recording", "flight_data", save_flight_data);
     gsize length = 0;
     GError *error = NULL;
     char *contents = g_key_file_to_data(settings, &length, &error);
@@ -247,25 +251,9 @@ void TelloApp::button_callback(GtkWidget *widget, long id)
         return;
     case 1:
         if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget)) == FALSE) {
-            if (pid2 <= 0) return;
-            kill(pid2, SIGTERM);
-            pid2 = 0;
+            stop_recording();
         } else {
-            if (pid2 > 0) return;
-            pid2 = fork();
-            if(pid2 == 0) {
-                struct timespec ts;
-                clock_gettime(CLOCK_REALTIME, &ts);
-                char filename[96];
-                snprintf(filename, sizeof(filename), "tello%ld.%09ld.mp4",
-                         ts.tv_sec, ts.tv_nsec);
-                char *path = g_build_filename(recording_directory.c_str(), filename, NULL);
-                execlp("ffmpeg", "ffmpeg", "-n", "-use_wallclock_as_timestamps", "1",
-                       "-framerate", "30", "-i", "udp://0.0.0.0:11112", "-c", "copy",
-                       path, NULL);
-                g_free(path);
-                exit(EXIT_FAILURE);
-            }
+            start_recording();
         }
         return;
     case 2:
@@ -287,6 +275,45 @@ void TelloApp::button_callback(GtkWidget *widget, long id)
             tello.takeoff();
         return;
     }
+}
+
+void TelloApp::start_recording()
+{
+    if (pid2 > 0) return;
+
+    // The video and the flight log share one name so that they stay together.
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    char filename[96];
+    snprintf(filename, sizeof(filename), "tello%ld.%09ld", ts.tv_sec, ts.tv_nsec);
+    char *base = g_build_filename(recording_directory.c_str(), filename, NULL);
+    const std::string video_path = std::string(base) + ".mp4";
+    const std::string log_path = std::string(base) + ".tellorec";
+    g_free(base);
+
+    pid2 = fork();
+    if (pid2 == 0) {
+        execlp("ffmpeg", "ffmpeg", "-n", "-use_wallclock_as_timestamps", "1",
+               "-framerate", "30", "-i", "udp://0.0.0.0:11112", "-c", "copy",
+               video_path.c_str(), NULL);
+        _exit(EXIT_FAILURE);
+    }
+
+    // A replayed flight is already saved, so only live flights are logged.
+    if (save_flight_data && replay_path.empty()) {
+        if (!flight_recorder.start(log_path.c_str()))
+            g_warning("Could not save flight data to %s", log_path.c_str());
+        else
+            tello.request_iframe(); // so that the replayed video can start at once
+    }
+}
+
+void TelloApp::stop_recording()
+{
+    flight_recorder.stop();
+    if (pid2 <= 0) return;
+    kill(pid2, SIGTERM);
+    pid2 = 0;
 }
 
 void TelloApp::button_callback_static(GtkWidget *widget, gpointer ptr)
@@ -336,6 +363,13 @@ void TelloApp::recording_directory_changed(GtkFileChooserButton *button)
     save_settings();
 }
 
+void TelloApp::save_flight_data_toggled_static(GtkToggleButton *button, gpointer ptr)
+{
+    TelloApp *self = static_cast<TelloApp*>(ptr);
+    self->save_flight_data = gtk_toggle_button_get_active(button);
+    self->save_settings();
+}
+
 void TelloApp::settings_window_destroyed_static(GtkWidget *widget, gpointer ptr)
 {
     TelloApp *self = static_cast<TelloApp*>(ptr);
@@ -382,6 +416,13 @@ void TelloApp::show_settings()
     g_signal_connect(recording_directory_button, "file-set",
                      G_CALLBACK(TelloApp::recording_directory_changed_static), this);
     gtk_box_pack_start(GTK_BOX(content), recording_directory_button, FALSE, FALSE, 0);
+
+    GtkWidget *flight_data_button = gtk_check_button_new_with_label(
+        "Save flight data with each video, for replay");
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(flight_data_button), save_flight_data);
+    g_signal_connect(flight_data_button, "toggled",
+                     G_CALLBACK(TelloApp::save_flight_data_toggled_static), this);
+    gtk_box_pack_start(GTK_BOX(content), flight_data_button, FALSE, FALSE, 0);
 
     gtk_widget_show_all(window);
 }
@@ -483,7 +524,11 @@ void TelloApp::connection_thread()
 {
     while (tello.connect(6038, 2) < 0) printf("Connection Failed\n");
     printf("Connected\n");
+    open_video();
+}
 
+void TelloApp::open_video()
+{
     camera_socket1.reset(socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP));
     camera_socket2.reset(socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP));
 
@@ -505,6 +550,39 @@ void TelloApp::connection_thread()
 void TelloApp::connection_thread_entry(TelloApp *self)
 {
     self->connection_thread();
+}
+
+// Feeds a saved flight through the same code as a live one. The drone sockets
+// stay closed, so nothing is ever sent to a drone during a replay.
+void TelloApp::replay_thread()
+{
+    FlightLogReader reader;
+    if (!reader.open(replay_path.c_str())) {
+        g_printerr("Could not open flight log %s\n", replay_path.c_str());
+        return;
+    }
+    open_video();
+
+    const auto start = std::chrono::steady_clock::now();
+    FlightRecord record;
+    uint8_t package[2048];
+    while (reader.next(record)) {
+        const int size = record.payload.size();
+        if (record.type == RECORD_COMMAND || size == 0 || size > 1460) continue;
+        std::this_thread::sleep_until(start + std::chrono::microseconds(record.time_us));
+        memset(package, 0, sizeof(package));
+        memcpy(package, record.payload.data(), size);
+        if (record.type == RECORD_TELEMETRY)
+            tello.handle_data_packet(package, size);
+        else if (record.type == RECORD_CAMERA)
+            tello.handle_camera_packet(package, size);
+    }
+    printf("Replay finished\n");
+}
+
+void TelloApp::replay_thread_entry(TelloApp *self)
+{
+    self->replay_thread();
 }
 
 void TelloApp::create_button(const char *icon, GtkWidget *container, int toggle)
@@ -535,7 +613,7 @@ void TelloApp::on_activate(GtkApplication *app)
 {
     GtkWidget *window = gtk_application_window_new(app);
     main_window = window;
-    gtk_window_set_title(GTK_WINDOW(window), "Tello");
+    gtk_window_set_title(GTK_WINDOW(window), replay_path.empty() ? "Tello" : "Tello (replay)");
     gtk_window_set_icon_name(GTK_WINDOW(window), "io.github.mrzinger.TelloDeck");
     gtk_window_set_default_size(GTK_WINDOW(window), 1200, 800);
     g_signal_connect(window, "key_press_event", G_CALLBACK(TelloApp::key_callback_static), this);
@@ -586,7 +664,10 @@ void TelloApp::on_activate(GtkApplication *app)
     if (controller_poll_source == 0)
         controller_poll_source = g_timeout_add(16, poll_controller_static, this);
 
-    std::thread(&TelloApp::connection_thread_entry, this).detach();
+    if (replay_path.empty())
+        std::thread(&TelloApp::connection_thread_entry, this).detach();
+    else
+        std::thread(&TelloApp::replay_thread_entry, this).detach();
 }
 
 void TelloApp::on_activate_static(GtkApplication *app, gpointer user_data)
@@ -597,6 +678,17 @@ void TelloApp::on_activate_static(GtkApplication *app, gpointer user_data)
 
 int TelloApp::run(int argc, char *argv[])
 {
+    if (argc > 1 && strcmp(argv[1], "--replay") == 0) {
+        FlightLogReader reader;
+        if (argc != 3 || !reader.open(argv[2])) {
+            fprintf(stderr, "Usage: %s --replay FLIGHT.tellorec\n", argv[0]);
+            return EXIT_FAILURE;
+        }
+        replay_path = argv[2];
+        argc = 1;
+    }
+    tello.recorder = &flight_recorder;
+
     const Uint32 controller_subsystems = SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS;
 
     instance = this;
@@ -613,6 +705,7 @@ int TelloApp::run(int argc, char *argv[])
     g_object_unref(app);
 
     tello.disconnect();
+    stop_recording();
     if (controller_poll_source != 0) {
         g_source_remove(controller_poll_source);
         controller_poll_source = 0;

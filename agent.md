@@ -17,6 +17,9 @@ recording.
   background network threads.
 - `src/video_out.{h,cpp}` constructs the GStreamer pipeline and telemetry
   overlays, with separate X11 and Wayland-compatible sink paths.
+- `src/flight_log.{h,cpp}` records the UDP packets of a flight to a `.tellorec`
+  file and reads them back for `tello --replay FILE`.
+- `tests/` contains tests that need no display, controller, or drone.
 - `src/socket_wrapper.h` provides move-only RAII ownership for socket file
   descriptors.
 - `src/tello_cmd.h` contains protocol command identifiers.
@@ -33,6 +36,7 @@ Use commands from the repository root.
 ```sh
 make
 make debug
+make test
 make clean
 ```
 
@@ -50,9 +54,11 @@ This may download runtimes and dependencies. `make flatpak-install` additionally
 installs the result for the current user, so do not use it unless installation is
 part of the task.
 
-There is currently no automated test suite. For every code change, at minimum:
+`make test` covers the flight log format only. `tello --replay FILE` exercises
+telemetry parsing, overlays, and video without a drone. For every code change, at
+minimum:
 
-1. Run `make` (or `make debug` when investigating runtime behavior).
+1. Run `make test` and `make` (or `make debug` when investigating runtime behavior).
 2. Check compiler warnings and do not introduce new ones.
 3. For Flatpak, dependency, desktop metadata, or display-backend changes, also
    build the Flatpak when the necessary tooling is available.
@@ -93,6 +99,9 @@ flight controls.
   safety-critical. Preserve neutral-input and disconnect behavior.
 - Recording starts a child `ffmpeg` process. Ensure changes clean up child
   processes and do not overwrite existing recordings.
+- Flight log writes happen on their own thread. Never add disk access to the
+  threads that receive packets or send stick commands.
+- Replay must never open the drone sockets.
 - Do not broaden Flatpak permissions without explaining why the application
   needs them. Current permissions cover networking, display access, controllers,
   and the user's Videos directory.

@@ -22,6 +22,9 @@ void Tello::send_package(int type, int id, int sequence, int *data, int datasize
         memcpy(&package[9 + i], &data[i], 1);
     int crc16 = crc_16(package, 9 + datasize);
     memcpy(&package[9 + datasize], &crc16, 2);
+    if (data_socket < 0) return; // not connected, or replaying a flight
+    if (recorder)
+        recorder->record(RECORD_COMMAND, package, packagesize);
     sendto(data_socket, package, packagesize, 0, (struct sockaddr *)&address, sizeof(address));
 }
 
@@ -53,147 +56,162 @@ void Tello::data_thread(Tello *tello)
     uint8_t package[1012];
     while (tello->data_socket > 0)
     {
-        recv(tello->data_socket, package, 1012, 0);
-        int size = (package[1] | package[2] << 8) / 8;
-        int crc8 = package[3];
-        if (crc8 != crc_8(package, 3))
+        int received = recv(tello->data_socket, package, sizeof(package), 0);
+        if (received <= 0)
             continue;
-        int id = package[5] | package[6] << 8;
-        int datasize = size - 11;
-        int crc16 = package[9 + datasize] | package[10 + datasize] << 8;
-        if (crc16 != crc_16(package, 9 + datasize))
-            continue;
-        switch (id)
+        if (tello->recorder)
+            tello->recorder->record(RECORD_TELEMETRY, package, received);
+        tello->handle_data_packet(package, received);
+    }
+}
+
+void Tello::handle_data_packet(uint8_t *package, int received)
+{
+    if (received < 11)
+        return;
+    int size = (package[1] | package[2] << 8) / 8;
+    if (size < 11 || size > received)
+        return;
+    int crc8 = package[3];
+    if (crc8 != crc_8(package, 3))
+        return;
+    int id = package[5] | package[6] << 8;
+    int datasize = size - 11;
+    int crc16 = package[9 + datasize] | package[10 + datasize] << 8;
+    if (crc16 != crc_16(package, 9 + datasize))
+        return;
+    switch (id)
+    {
+    case WIFI_STRENGTH:
+    {
+        wifi_strength = package[9];
+        wifi_disturb = package[10];
+        if (data_callback)
+            (*data_callback)(id);
+        return;
+    }
+    case LIGHT_STRENGTH:
+    {
+        light_strength = package[9];
+        if (data_callback)
+            (*data_callback)(id);
+        return;
+    }
+    case SET_DATE_TIME:
+    {
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        struct tm *lt = localtime(&ts.tv_sec);
+        int msec = ts.tv_nsec / 1000000;
+        int senddata[] = {
+            lt->tm_year & 0xFF, lt->tm_year >> 8 & 0xFF,
+            lt->tm_mon & 0xFF, lt->tm_mon >> 8 & 0xFF,
+            lt->tm_mday & 0xFF, lt->tm_mday >> 8 & 0xFF,
+            lt->tm_hour & 0xFF, lt->tm_hour >> 8 & 0xFF,
+            lt->tm_min & 0xFF, lt->tm_min >> 8 & 0xFF,
+            lt->tm_sec & 0xFF, lt->tm_sec >> 8 & 0xFF,
+            msec & 0xFF, msec >> 8 & 0xFF};
+        send_package(80, SET_DATE_TIME, sequence++, senddata, 12);
+        return;
+    }
+    case FLIGHT_STATUS:
+    {
+        memcpy(&height, &package[9], 2);
+        memcpy(&north_speed, &package[11], 2);
+        memcpy(&east_speed, &package[13], 2);
+        memcpy(&ground_speed, &package[15], 2);
+        memcpy(&fly_time, &package[17], 2);
+        imu_state = package[19] >> 0 & 1;
+        pressure_state = package[19] >> 1 & 1;
+        visual_state = package[19] >> 2 & 1;
+        power_state = package[19] >> 3 & 1;
+        battery_state = package[19] >> 4 & 1;
+        gravity_state = package[19] >> 5 & 1;
+        wind_state = package[19] >> 7 & 1;
+        imu_calibration_state = package[20];
+        battery_percentage = package[21];
+        memcpy(&fly_time_left, &package[22], 2);
+        memcpy(&battery_left, &package[24], 2);
+        sky = package[26] >> 0 & 1;
+        ground = package[26] >> 1 & 1;
+        open = package[26] >> 2 & 1;
+        hover = package[26] >> 3 & 1;
+        outage_recording = package[26] >> 4 & 1;
+        battery_low = package[26] >> 5 & 1;
+        battery_lower = package[26] >> 6 & 1;
+        factory_mode = package[26] >> 7 & 1;
+        fly_mode = package[27];
+        throw_fly_timer = package[28];
+        camera_state = package[29];
+        electrical_machinery_state = package[30];
+        front_in = package[31] >> 0 & 1;
+        front_out = package[31] >> 1 & 1;
+        front_lsc = package[31] >> 2 & 1;
+        temperature_height = package[32] >> 0 & 1;
+        if (data_callback)
+            (*data_callback)(id);
+        return;
+    }
+    case LOG_HEADER:
+    {
+        int senddata[] = {0, package[9], package[10]};
+        send_package(80, LOG_HEADER, sequence++, senddata, 3);
+        return;
+    }
+    case LOG_DATA:
+    {
+        int position = 10;
+        while (position < size - 2)
         {
-        case WIFI_STRENGTH:
-        {
-            tello->wifi_strength = package[9];
-            tello->wifi_disturb = package[10];
-            if (tello->data_callback)
-                (*tello->data_callback)(id);
-            continue;
-        }
-        case LIGHT_STRENGTH:
-        {
-            tello->light_strength = package[9];
-            if (tello->data_callback)
-                (*tello->data_callback)(id);
-            continue;
-        }
-        case SET_DATE_TIME:
-        {
-            struct timespec ts;
-            clock_gettime(CLOCK_REALTIME, &ts);
-            struct tm *lt = localtime(&ts.tv_sec);
-            int msec = ts.tv_nsec / 1000000;
-            int senddata[] = {
-                lt->tm_year & 0xFF, lt->tm_year >> 8 & 0xFF,
-                lt->tm_mon & 0xFF, lt->tm_mon >> 8 & 0xFF,
-                lt->tm_mday & 0xFF, lt->tm_mday >> 8 & 0xFF,
-                lt->tm_hour & 0xFF, lt->tm_hour >> 8 & 0xFF,
-                lt->tm_min & 0xFF, lt->tm_min >> 8 & 0xFF,
-                lt->tm_sec & 0xFF, lt->tm_sec >> 8 & 0xFF,
-                msec & 0xFF, msec >> 8 & 0xFF};
-            tello->send_package(80, SET_DATE_TIME, tello->sequence++, senddata, 12);
-            continue;
-        }
-        case FLIGHT_STATUS:
-        {
-            memcpy(&tello->height, &package[9], 2);
-            memcpy(&tello->north_speed, &package[11], 2);
-            memcpy(&tello->east_speed, &package[13], 2);
-            memcpy(&tello->ground_speed, &package[15], 2);
-            memcpy(&tello->fly_time, &package[17], 2);
-            tello->imu_state = package[19] >> 0 & 1;
-            tello->pressure_state = package[19] >> 1 & 1;
-            tello->visual_state = package[19] >> 2 & 1;
-            tello->power_state = package[19] >> 3 & 1;
-            tello->battery_state = package[19] >> 4 & 1;
-            tello->gravity_state = package[19] >> 5 & 1;
-            tello->wind_state = package[19] >> 7 & 1;
-            tello->imu_calibration_state = package[20];
-            tello->battery_percentage = package[21];
-            memcpy(&tello->fly_time_left, &package[22], 2);
-            memcpy(&tello->battery_left, &package[24], 2);
-            tello->sky = package[26] >> 0 & 1;
-            tello->ground = package[26] >> 1 & 1;
-            tello->open = package[26] >> 2 & 1;
-            tello->hover = package[26] >> 3 & 1;
-            tello->outage_recording = package[26] >> 4 & 1;
-            tello->battery_low = package[26] >> 5 & 1;
-            tello->battery_lower = package[26] >> 6 & 1;
-            tello->factory_mode = package[26] >> 7 & 1;
-            tello->fly_mode = package[27];
-            tello->throw_fly_timer = package[28];
-            tello->camera_state = package[29];
-            tello->electrical_machinery_state = package[30];
-            tello->front_in = package[31] >> 0 & 1;
-            tello->front_out = package[31] >> 1 & 1;
-            tello->front_lsc = package[31] >> 2 & 1;
-            tello->temperature_height = package[32] >> 0 & 1;
-            if (tello->data_callback)
-                (*tello->data_callback)(id);
-            continue;
-        }
-        case LOG_HEADER:
-        {
-            int senddata[] = {0, package[9], package[10]};
-            tello->send_package(80, LOG_HEADER, tello->sequence++, senddata, 3);
-            continue;
-        }
-        case LOG_DATA:
-        {
-            int position = 10;
-            while (position < size - 2)
+            if (package[position + 0] != 85)
+                break;
+            int chunkSize = package[position + 1];
+            if (chunkSize == 0 || position + chunkSize > received)
+                break;
+            if (package[position + 2] != 0)
+                break;
+            int crc8 = package[position + 3];
+            if (crc8 != crc_8(&package[position], 3))
+                break;
+            int id = package[position + 4] | package[position + 5] << 8;
+            uint8_t decrypt = package[position + 6];
+            switch (id)
             {
-                if (package[position + 0] != 85)
-                    break;
-                int chunkSize = package[position + 1];
-                if (package[position + 2] != 0)
-                    break;
-                int crc8 = package[position + 3];
-                if (crc8 != crc_8(&package[position], 3))
-                    break;
-                int id = package[position + 4] | package[position + 5] << 8;
-                uint8_t decrypt = package[position + 6];
-                switch (id)
-                {
-                case 29:
-                {
-                    for (int i = 0; i < chunkSize; i++)
-                        package[position + i] = package[position + i] ^ decrypt;
-                    memcpy(&tello->velocity_z, &package[position + 12], 2);
-                    memcpy(&tello->velocity_x, &package[position + 14], 2);
-                    memcpy(&tello->velocity_y, &package[position + 16], 2);
-                    memcpy(&tello->position_z, &package[position + 18], 4);
-                    memcpy(&tello->position_x, &package[position + 22], 4);
-                    memcpy(&tello->position_y, &package[position + 26], 4);
-                    memcpy(&tello->position_uncertainty, &package[position + 30], 4);
-                    if (tello->data_callback)
-                        (*tello->data_callback)(id);
-                    break;
-                }
-                case 2048:
-                {
-                    for (int i = 0; i < chunkSize; i++)
-                        package[position + i] = package[position + i] ^ decrypt;
-                    memcpy(&tello->rotation_w, &package[position + 58], 4);
-                    memcpy(&tello->rotation_z, &package[position + 62], 4);
-                    memcpy(&tello->rotation_x, &package[position + 66], 4);
-                    memcpy(&tello->rotation_y, &package[position + 70], 4);
-                    memcpy(&tello->relative_velocity_z, &package[position + 86], 4);
-                    memcpy(&tello->relative_velocity_x, &package[position + 90], 4);
-                    memcpy(&tello->relative_velocity_y, &package[position + 94], 4);
-                    if (tello->data_callback)
-                        (*tello->data_callback)(id);
-                    break;
-                }
-                }
-                position += chunkSize;
+            case 29:
+            {
+                for (int i = 0; i < chunkSize; i++)
+                    package[position + i] = package[position + i] ^ decrypt;
+                memcpy(&velocity_z, &package[position + 12], 2);
+                memcpy(&velocity_x, &package[position + 14], 2);
+                memcpy(&velocity_y, &package[position + 16], 2);
+                memcpy(&position_z, &package[position + 18], 4);
+                memcpy(&position_x, &package[position + 22], 4);
+                memcpy(&position_y, &package[position + 26], 4);
+                memcpy(&position_uncertainty, &package[position + 30], 4);
+                if (data_callback)
+                    (*data_callback)(id);
+                break;
             }
-            continue;
+            case 2048:
+            {
+                for (int i = 0; i < chunkSize; i++)
+                    package[position + i] = package[position + i] ^ decrypt;
+                memcpy(&rotation_w, &package[position + 58], 4);
+                memcpy(&rotation_z, &package[position + 62], 4);
+                memcpy(&rotation_x, &package[position + 66], 4);
+                memcpy(&rotation_y, &package[position + 70], 4);
+                memcpy(&relative_velocity_z, &package[position + 86], 4);
+                memcpy(&relative_velocity_x, &package[position + 90], 4);
+                memcpy(&relative_velocity_y, &package[position + 94], 4);
+                if (data_callback)
+                    (*data_callback)(id);
+                break;
+            }
+            }
+            position += chunkSize;
         }
-        }
+        return;
+    }
     }
 }
 
@@ -203,9 +221,18 @@ void Tello::camera_thread(Tello * tello)
     while (tello->camera_socket > 0)
     {
         int size = recv(tello->camera_socket, package, 1460, 0);
-        if (tello->camera_callback)
-            (*tello->camera_callback)(package, size);
+        if (size <= 0)
+            continue;
+        if (tello->recorder)
+            tello->recorder->record(RECORD_CAMERA, package, size);
+        tello->handle_camera_packet(package, size);
     }
+}
+
+void Tello::handle_camera_packet(uint8_t *package, int received)
+{
+    if (received > 2 && camera_callback)
+        (*camera_callback)(package, received);
 }
 
 void Tello::disconnect()
