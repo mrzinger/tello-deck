@@ -89,7 +89,7 @@ static void print_speed(DistanceAnalyzer &analyzer)
 {
     AnalysisFrame frame;
     analyzer.frame_size(4.0 / 3, frame.width, frame.height);
-    frame.rgb.assign(frame.width * frame.height * 3, 128);
+    frame.rgb.assign((size_t)frame.width * frame.height * 3, 128);
     // The first run also prepares the graphics chip, so it is not counted.
     analyzer.measure(frame);
     std::vector<double> times;

@@ -68,10 +68,10 @@ bool scale_to_rgb(GstBuffer *buffer, GstCaps *caps, int width, int height, Analy
             gst_video_converter_free(converter);
             frame.width = width;
             frame.height = height;
-            frame.rgb.resize(width * height * 3);
+            frame.rgb.resize((size_t)width * height * 3);
             const uint8_t *pixels = static_cast<const uint8_t*>(GST_VIDEO_FRAME_PLANE_DATA(&out, 0));
             for (int y = 0; y < height; ++y)
-                memcpy(&frame.rgb[y * width * 3], pixels + y * GST_VIDEO_FRAME_PLANE_STRIDE(&out, 0),
+                memcpy(&frame.rgb[(size_t)y * width * 3], pixels + y * GST_VIDEO_FRAME_PLANE_STRIDE(&out, 0),
                        width * 3);
         }
         gst_video_frame_unmap(&out);
