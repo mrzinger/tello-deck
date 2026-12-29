@@ -1,4 +1,5 @@
 #include "video_out.h"
+#include "decoder_choice.h"
 #include <gdk/gdkx.h>
 #include <stdlib.h>
 
@@ -58,6 +59,9 @@ void VideoOut::realize_x11_video_widget(GtkWidget *widget, gpointer data)
 GtkWidget *VideoOut::init_video_screen()
 {
     gst_init(NULL, NULL);
+    // Hardware decoding is the suspected cause of a garbled green picture when the
+    // drone switches between 960x720 and 1280x720. The processor handles both easily.
+    prefer_software_h264_decoders();
 
     GstElement *udpsrc = gst_element_factory_make("udpsrc", "udpsrc");
     GstElement *decodebin = gst_element_factory_make("decodebin", "decodebin");
