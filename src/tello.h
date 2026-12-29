@@ -5,6 +5,7 @@
 #include <arpa/inet.h>
 
 #include "socket_wrapper.h"
+#include "flight_log.h"
 
 class Tello {
 public:
@@ -13,6 +14,7 @@ public:
     struct sockaddr_in address;
     void (*data_callback)(int);
     void (*camera_callback)(uint8_t *, int);
+    FlightRecorder *recorder;
     uint16_t sequence;
     uint8_t speed_mode;
     float left_x;
@@ -69,7 +71,7 @@ public:
     float relative_velocity_y;
     float relative_velocity_z;
     Tello() : data_socket(), camera_socket(), data_callback(nullptr),
-              camera_callback(nullptr), sequence(0), speed_mode(0),
+              camera_callback(nullptr), recorder(nullptr), sequence(0), speed_mode(0),
               left_x(0), left_y(0), right_x(0), right_y(0) {}
 
     int connect(int camera_port, int timeout);
@@ -78,6 +80,9 @@ public:
     void camera_mode(int value);
     void takeoff();
     void land();
+    // Handle one received packet, live or replayed. The buffer is modified.
+    void handle_data_packet(uint8_t *package, int received);
+    void handle_camera_packet(uint8_t *package, int received);
 
 private:
     static void poll_thread(Tello *tello);
