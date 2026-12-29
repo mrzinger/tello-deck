@@ -17,6 +17,8 @@ public:
     void set_hud(const HudState &state) { hud.set_state(state); }
     // Seconds since the last video frame, or a negative value before the first.
     double seconds_since_frame() const;
+    // Optional. Receives every decoded frame, before the overlay is drawn on it.
+    VideoAnalysis *analysis = nullptr;
 
 private:
     GstElement *pipeline;

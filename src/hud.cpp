@@ -1,4 +1,5 @@
 #include "hud.h"
+#include "camera.h"
 #include <math.h>
 #include <pango/pangocairo.h>
 
@@ -9,8 +10,6 @@ static const unsigned MINT = 0x63E6E2;
 static const unsigned RED = 0xFF5A4F;
 
 static const double LAYOUT_HEIGHT = 720;
-// Approximate focal length of the Tello camera, as a multiple of the frame height.
-static const double FOCAL_LENGTH = 1.28;
 static const int LOW_BATTERY = 15;
 
 static double wrap_degrees(double angle)
@@ -165,6 +164,7 @@ GstVideoOverlayComposition *Hud::compose(int frame_width, int frame_height)
         if (!narrow_menu) draw_tape("speed", "Speed", "m/s", state.speed, true);
         draw_tape("height", "Height", "m", state.height, false);
     }
+    draw_labels();
     draw_status();
     draw_heading();
     if (!state.minimal) draw_hints();
@@ -371,7 +371,7 @@ void Hud::draw_horizon()
     // Quarter-degree steps are below what the eye can follow at this size.
     const double pitch = lrint(state.pitch * 4) / 4.0;
     const double roll = lrint(state.roll * 4) / 4.0;
-    const double focal = FOCAL_LENGTH * h;
+    const double focal = CAMERA_FOCAL_LENGTH * h;
 
     struct Mark { double y, inner, outer; bool dashed; };
     std::vector<Mark> marks;
@@ -469,6 +469,26 @@ void Hud::draw_tape(const char *name, const char *label, const char *unit, doubl
         text(cr, number, 28, true, box_x + 14, middle, LEFT, INK);
         text(cr, unit, 18, false, box_x + 22 + number_w, middle + 3, LEFT, INK);
     });
+}
+
+void Hud::draw_labels()
+{
+    for (size_t i = 0; i < state.labels.size(); ++i) {
+        const AnalysisLabel &label = state.labels[i];
+        const double label_w = 40 + 14 * g_utf8_strlen(label.text.c_str(), -1);
+        const double center = label.x * w;
+        double middle = label.y * h + 48;
+        // Keep clear of the takeoff panel, which covers the middle of the frame.
+        const bool panel = !state.airborne && !state.menu_open;
+        if (panel && fabs(center - w / 2) < 200 + label_w / 2 && fabs(middle - h / 2) < 170)
+            middle = h / 2 + 170;
+        const std::string key = label.text + format("/%.0f", center) + format("/%.0f", middle);
+        tile("label" + std::to_string(i), key, center - label_w / 2, middle - 20, label_w, 40,
+             [&](cairo_t *cr) {
+            plate(cr, center - label_w / 2, middle - 20, label_w, 40);
+            text(cr, label.text, 24, true, center, middle, CENTER, INK);
+        });
+    }
 }
 
 double Hud::hints_width(cairo_t *cr, const std::vector<Hint> &hints) const

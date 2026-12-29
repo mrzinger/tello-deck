@@ -9,6 +9,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "video_analysis.h"
 
 // Everything the overlay shows. Angles are in degrees.
 struct HudState {
@@ -31,6 +32,7 @@ struct HudState {
     bool menu_open = false;
     int menu_row = 0;
     std::vector<std::pair<std::string, std::string>> menu;
+    std::vector<AnalysisLabel> labels; // drawn just below their positions
     bool minimal = false;
     float text_scale = 1;
     std::string font;
@@ -89,6 +91,7 @@ private:
     void draw_heading();
     void draw_horizon();
     void draw_tape(const char *name, const char *label, const char *unit, double value, bool left);
+    void draw_labels();
     void draw_hints();
     void draw_banner(const std::string &title, const std::string &detail,
                      const std::string &detail_glyph, unsigned color);

@@ -34,6 +34,7 @@ TelloApp::TelloApp()
         buttons[i] = nullptr;
     targetDirection[0] = 0;
     targetDirection[1] = 1;
+    video_out.analysis = &analysis;
     load_settings();
 }
 
@@ -64,6 +65,10 @@ void TelloApp::load_settings()
             text_size = CLAMP(g_key_file_get_integer(settings, "overlays", "text_size", NULL), 0, 2);
         if (g_key_file_has_key(settings, "recording", "flight_data", NULL))
             save_flight_data = g_key_file_get_boolean(settings, "recording", "flight_data", NULL);
+        analysis.configure(settings);
+        for (size_t i = 0; i < analysis.count(); ++i)
+            if (g_key_file_get_boolean(settings, "analysis", analysis.id(i), NULL))
+                analysis.set_enabled(i, true);
     } else if (error != NULL &&
                !g_error_matches(error, G_FILE_ERROR, G_FILE_ERROR_NOENT)) {
         g_warning("Could not load settings from %s: %s", path, error->message);
@@ -84,6 +89,10 @@ void TelloApp::save_settings() const
 
     char *path = g_build_filename(directory, "settings.ini", NULL);
     GKeyFile *settings = g_key_file_new();
+    // Start from the saved file, to keep settings that are only edited there.
+    g_key_file_load_from_file(settings, path, G_KEY_FILE_KEEP_COMMENTS, NULL);
+    for (size_t i = 0; i < analysis.count(); ++i)
+        g_key_file_set_boolean(settings, "analysis", analysis.id(i), analysis.enabled(i));
     g_key_file_set_string(settings, "overlays", "font", overlay_font.c_str());
     g_key_file_set_boolean(settings, "overlays", "minimal", minimal_instruments);
     g_key_file_set_integer(settings, "overlays", "text_size", text_size);
@@ -174,16 +183,28 @@ void TelloApp::controller_button(SDL_GameControllerButton button)
     }
 }
 
-static const int MENU_ROWS = 6;
+// The fixed rows, then one switch for each video analysis feature.
+static const int FIXED_MENU_ROWS = 6;
+
+int TelloApp::menu_rows() const
+{
+    return FIXED_MENU_ROWS + analysis.count();
+}
 
 void TelloApp::menu_move(int rows)
 {
-    if (menu_open) menu_row = (menu_row + rows + MENU_ROWS) % MENU_ROWS;
+    if (menu_open) menu_row = (menu_row + rows + menu_rows()) % menu_rows();
 }
 
 void TelloApp::menu_change(int direction)
 {
     if (!menu_open) return;
+    if (menu_row >= FIXED_MENU_ROWS) {
+        const size_t index = menu_row - FIXED_MENU_ROWS;
+        analysis.set_enabled(index, !analysis.enabled(index));
+        save_settings();
+        return;
+    }
     switch (menu_row) {
     case 0: toggle(VIDEO_DISPLAY_BUTTON); return;
     case 1: toggle(SPEEDOMETER_BUTTON); return;
@@ -258,7 +279,10 @@ void TelloApp::update_hud()
             {"Save flights to", folder},
         };
         g_free(folder);
+        for (size_t i = 0; i < analysis.count(); ++i)
+            hud.menu.emplace_back(analysis.name(i), analysis.status(i));
     }
+    hud.labels = analysis.labels();
     video_out.set_hud(hud);
     update_status_text();
 }

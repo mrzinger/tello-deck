@@ -150,6 +150,8 @@ GstVideoOverlayComposition *VideoOut::draw_overlay(GstElement *element, GstSampl
 {
     VideoOut *self = static_cast<VideoOut*>(data);
     self->last_frame = g_get_monotonic_time();
+    if (self->analysis != nullptr)
+        self->analysis->push_frame(gst_sample_get_buffer(sample), gst_sample_get_caps(sample));
     return self->hud.compose(self->frame_width, self->frame_height);
 }
 

@@ -34,6 +34,7 @@ private:
     // Declared before tello, whose threads write to it.
     FlightRecorder flight_recorder;
     Tello tello;
+    VideoAnalysis analysis; // declared before video_out, whose thread uses it
     VideoOut video_out;
     GtkWidget *buttons[MAX_BUTTONS];
     GtkWidget *infolabel;
@@ -76,6 +77,7 @@ private:
     void takeoff_button_pressed();
     void toggle(ButtonId id);
     bool is_airborne() const;
+    int menu_rows() const;
     void menu_move(int rows);
     void menu_change(int direction);
     void update_hud();

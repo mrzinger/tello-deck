@@ -17,7 +17,20 @@ SOURCES := \
 	$(SRCDIR)/hud.cpp \
 	$(SRCDIR)/crc_utils.cpp \
 	$(SRCDIR)/flight_log.cpp \
+	$(SRCDIR)/video_analysis.cpp \
 	$(SRCDIR)/tello_app.cpp
+
+# The distance estimate needs the ncnn library. Without it, the app builds without
+# that feature.
+NCNN_LIBS := $(shell $(PKG_CONFIG) --silence-errors --exists ncnn && $(PKG_CONFIG) --libs ncnn)
+ifneq ($(NCNN_LIBS),)
+SOURCES += \
+	$(SRCDIR)/distance_analyzer.cpp \
+	$(SRCDIR)/distance_estimate.cpp \
+	$(SRCDIR)/distance_test.cpp
+CPPFLAGS += -DHAVE_NCNN -isystem $(shell $(PKG_CONFIG) --variable=includedir ncnn)
+LDLIBS += $(NCNN_LIBS)
+endif
 
 OBJECTS := $(patsubst $(SRCDIR)/%.cpp,$(BUILDDIR)/%.o,$(SOURCES))
 DEPS := $(OBJECTS:.o=.d)
@@ -58,11 +71,19 @@ $(BUILDDIR):
 debug: CXXFLAGS := -O0 -g -Wall -pthread
 debug: clean $(TARGET)
 
-test: $(BUILDDIR)/flight_log_test
-	$<
+TESTS := $(BUILDDIR)/flight_log_test $(BUILDDIR)/video_analysis_test
+
+test: $(TESTS)
+	set -e; for test in $^; do $$test; done
 
 $(BUILDDIR)/flight_log_test: tests/flight_log_test.cpp $(SRCDIR)/flight_log.cpp $(SRCDIR)/flight_log.h | $(BUILDDIR)
 	$(CXX) -I$(SRCDIR) $(CXXFLAGS) $(filter %.cpp,$^) -o $@ $(LDFLAGS)
+
+# Built without ncnn, so that it runs everywhere.
+$(BUILDDIR)/video_analysis_test: tests/video_analysis_test.cpp $(SRCDIR)/video_analysis.cpp \
+		$(SRCDIR)/distance_estimate.cpp $(SRCDIR)/video_analysis.h $(SRCDIR)/distance_estimate.h | $(BUILDDIR)
+	$(CXX) -I$(SRCDIR) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags gstreamer-video-1.0) \
+		$(filter %.cpp,$^) -o $@ $(LDFLAGS) $(shell $(PKG_CONFIG) --libs gstreamer-video-1.0)
 
 clean:
 	rm -rf $(BUILDDIR) $(TARGET)

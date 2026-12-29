@@ -38,6 +38,48 @@ instruments. "Save flights to" opens the window for the recording folder and the
 overlay font. The sticks and buttons keep working while the menu is open.
 Settings are saved automatically. Recordings default to the user's Videos folder.
 
+## Video analysis
+
+Video analysis features appear as switches at the end of the menu. Each one is off
+until you turn it on, and uses no memory or processing time while it is off. They run
+beside the video, so a slow one never delays the video or the controls.
+
+### Distance
+
+Shows the estimated distance to the object under the crosshair, such as "≈ 2.5 m".
+The drone has one camera and no distance sensor, so a neural network guesses the
+distance from the picture. **Do not rely on it to avoid collisions.** Nothing is
+shown at the edge of an object or beyond 10 m. It is trained on indoor scenes. On 53
+indoor photos with known distances of 1 to 7 m, half the estimates were within 9%, one
+in ten was more than 25% off, and the worst was 50% off. It has not been measured on
+video from a real drone yet.
+
+The feature needs two model files, which are not part of this repository:
+`depth-anything-v2-metric-indoor-small.ncnn.param` and `.ncnn.bin`. Put them in
+`~/.local/share/tello-deck/models`, or for the Flatpak in
+`~/.var/app/io.github.mrzinger.TelloDeck/data/tello-deck/models`. To make them
+yourself, run `tools/export_depth_model.py` on a computer with Python.
+
+Test the speed on your device, and the error on photos or recordings where you
+measured the distance to the object in the middle of the picture:
+
+```bash
+tello --test-distance
+tello --test-distance ~/Videos/chair.jpg=2 ~/Videos/flight.mp4@12.5=3.4
+```
+
+The first example measures speed only. In the second, the object in `chair.jpg` is
+2 m away, and the one 12.5 seconds into `flight.mp4` is 3.4 m away. Use pictures from
+the drone's own camera, because other lenses give other results. With at least three
+measurements, add `--save` to correct the app's estimates by the typical error.
+Add `--cpu` to test without the graphics chip.
+
+With the Flatpak, use `flatpak run io.github.mrzinger.TelloDeck --test-distance`,
+and keep the files in the Videos folder, which is the only one the app can read.
+
+A native build includes this feature when [ncnn](https://github.com/Tencent/ncnn) is
+installed. The Flatpak always includes it.
+
 ## Recording and replaying flights
 
 Each recording saves two files with the same name: the video (`.mp4`) and a
@@ -95,7 +137,7 @@ make flatpak-run
 ## Flatpak on SteamOS
 
 Flatpak is the recommended installation method on SteamOS. The Flatpak contains
-the application, SDL2, and FFmpeg, while GTK, GStreamer, Cairo, Pango, HarfBuzz and
+the application, SDL2, FFmpeg, and ncnn, while GTK, GStreamer, Cairo, Pango, HarfBuzz and
 GDK-Pixbuf are supplied by the pinned GNOME runtime. It does not require
 disabling SteamOS read-only mode or installing these libraries with `pacman`.
 

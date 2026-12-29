@@ -19,6 +19,14 @@ recording.
   Wayland-compatible sink paths.
 - `src/hud.{h,cpp}` draws the flight overlay on the video thread. It redraws a tile
   only when its contents change. Pass it data through `HudState` only.
+- `src/video_analysis.{h,cpp}` runs optional video analysis features on their own
+  thread. To add one, subclass `VideoAnalyzer` and list it in `create_analyzers()`;
+  its menu switch, saved setting, and labels on the video then work without changes
+  elsewhere.
+- `src/distance_analyzer.{h,cpp}` is the first such feature: it runs the depth
+  network with ncnn. `src/distance_estimate.{h,cpp}` turns depth into the text shown.
+- `src/distance_test.{h,cpp}` implements `tello --test-distance`.
+- `tools/export_depth_model.py` makes the model files. Do not commit those files.
 - `src/flight_log.{h,cpp}` records the UDP packets of a flight to a `.tellorec`
   file and reads them back for `tello --replay FILE`.
 - `tests/` contains tests that need no display, controller, or drone.
@@ -44,7 +52,8 @@ make clean
 
 `make` is the same native build exercised by CI. `make debug` performs a clean
 build with `-O0 -g -Wall -pthread`. The required pkg-config packages are
-`gtk+-3.0`, `gdk-x11-3.0`, `gstreamer-1.0`, `gstreamer-video-1.0`, `sdl2`, `pangocairo`, and `fontconfig`.
+`gtk+-3.0`, `gdk-x11-3.0`, `gstreamer-1.0`, `gstreamer-video-1.0`, `sdl2`, `pangocairo`, and `fontconfig`. `ncnn` is optional: without it,
+the app builds without the distance feature. Run `make clean` after installing it.
 
 For packaging changes, validate the Flatpak manifest as well:
 
@@ -56,7 +65,9 @@ This may download runtimes and dependencies. `make flatpak-install` additionally
 installs the result for the current user, so do not use it unless installation is
 part of the task.
 
-`make test` covers the flight log format only. `tello --replay FILE` exercises
+`make test` covers the flight log format, the analysis thread, and the distance
+rounding and filtering. It does not run the depth network; use `tello --test-distance`
+for that. `tello --replay FILE` exercises
 telemetry parsing, overlays, and video without a drone. For every code change, at
 minimum:
 
@@ -103,6 +114,8 @@ flight controls.
   processes and do not overwrite existing recordings.
 - Flight log writes happen on their own thread. Never add disk access to the
   threads that receive packets or send stick commands.
+- Video analysis must never delay the video thread, and its results are for display
+  only. Never use them to steer the drone.
 - Replay must never open the drone sockets.
 - Do not broaden Flatpak permissions without explaining why the application
   needs them. Current permissions cover networking, display access, controllers,
