@@ -14,6 +14,7 @@ SOURCES := \
 	$(SRCDIR)/main.cpp \
 	$(SRCDIR)/tello.cpp \
 	$(SRCDIR)/video_out.cpp \
+	$(SRCDIR)/decoder_choice.cpp \
 	$(SRCDIR)/hud.cpp \
 	$(SRCDIR)/crc_utils.cpp \
 	$(SRCDIR)/flight_log.cpp \
@@ -71,7 +72,7 @@ $(BUILDDIR):
 debug: CXXFLAGS := -O0 -g -Wall -pthread
 debug: clean $(TARGET)
 
-TESTS := $(BUILDDIR)/flight_log_test $(BUILDDIR)/video_analysis_test
+TESTS := $(BUILDDIR)/flight_log_test $(BUILDDIR)/video_analysis_test $(BUILDDIR)/decoder_choice_test
 
 test: $(TESTS)
 	set -e; for test in $^; do $$test; done
@@ -84,6 +85,10 @@ $(BUILDDIR)/video_analysis_test: tests/video_analysis_test.cpp $(SRCDIR)/video_a
 		$(SRCDIR)/distance_estimate.cpp $(SRCDIR)/video_analysis.h $(SRCDIR)/distance_estimate.h | $(BUILDDIR)
 	$(CXX) -I$(SRCDIR) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags gstreamer-video-1.0) \
 		$(filter %.cpp,$^) -o $@ $(LDFLAGS) $(shell $(PKG_CONFIG) --libs gstreamer-video-1.0)
+
+$(BUILDDIR)/decoder_choice_test: tests/decoder_choice_test.cpp $(SRCDIR)/decoder_choice.cpp $(SRCDIR)/decoder_choice.h | $(BUILDDIR)
+	$(CXX) -I$(SRCDIR) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags gstreamer-1.0) \
+		$(filter %.cpp,$^) -o $@ $(LDFLAGS) $(shell $(PKG_CONFIG) --libs gstreamer-1.0)
 
 clean:
 	rm -rf $(BUILDDIR) $(TARGET)

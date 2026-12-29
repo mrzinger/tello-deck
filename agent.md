@@ -17,6 +17,8 @@ recording.
   background network threads.
 - `src/video_out.{h,cpp}` constructs the GStreamer pipeline, with separate X11 and
   Wayland-compatible sink paths.
+- `src/decoder_choice.{h,cpp}` makes the pipeline decode H.264 on the processor. Set
+  `GST_PLUGIN_FEATURE_RANK` to choose a decoder by hand.
 - `src/hud.{h,cpp}` draws the flight overlay on the video thread. It redraws a tile
   only when its contents change. Pass it data through `HudState` only.
 - `src/video_analysis.{h,cpp}` runs optional video analysis features on their own
@@ -65,8 +67,8 @@ This may download runtimes and dependencies. `make flatpak-install` additionally
 installs the result for the current user, so do not use it unless installation is
 part of the task.
 
-`make test` covers the flight log format, the analysis thread, and the distance
-rounding and filtering. It does not run the depth network; use `tello --test-distance`
+`make test` covers the flight log format, the analysis thread, the choice of video
+decoder, and the distance rounding and filtering. It does not run the depth network; use `tello --test-distance`
 for that. `tello --replay FILE` exercises
 telemetry parsing, overlays, and video without a drone. For every code change, at
 minimum:
